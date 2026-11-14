@@ -1253,16 +1253,22 @@ function render(s){
 
   // history
   const historyList = document.getElementById('historyList');
-  const log = (s.gameLog || []).slice().reverse();
+  const chronological = s.gameLog || [];
+  const log = chronological.slice().reverse();
   document.getElementById('historyCount').textContent = `${log.length} game${log.length===1?'':'s'} played tonight`;
   if(log.length===0){
     historyList.innerHTML = `<li class="empty-bench" style="list-style:none;">No games played yet</li>`;
   } else {
-    historyList.innerHTML = log.map(g=>{
+    historyList.innerHTML = log.map((g, revIdx)=>{
       const time = new Date(g.ts).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+      // game 1 has no prior game to measure from; every game after it shows
+      // how long it took, measured from the previous game's timestamp
+      const chronIdx = chronological.length - 1 - revIdx;
+      const prev = chronIdx > 0 ? chronological[chronIdx - 1] : null;
+      const durationNote = prev ? ` (${formatGameDuration(g.ts - prev.ts)})` : '';
       const winnerNote = g.winner ? (g.winner==='A' ? ' \u00B7 Team A won' : ' \u00B7 Team B won') : '';
       return `<li>
-        <div class="hist-top"><span class="hist-game">Game ${g.gameNumber}</span><span>${time}${winnerNote}</span></div>
+        <div class="hist-top"><span class="hist-game">Game ${g.gameNumber}</span><span>${time}${durationNote}${winnerNote}</span></div>
         <div class="hist-teams">
           <span class="ta">${g.teamA.map(escapeHtml).join(', ')}</span>
           <span class="vs">vs</span>
@@ -1273,6 +1279,13 @@ function render(s){
   }
 
   updateGameTimer();
+}
+
+// formats a millisecond gap between two game timestamps as a whole number
+// of minutes, rounded to the nearest minute (e.g. "14 min")
+function formatGameDuration(ms){
+  const mins = Math.max(0, Math.round(ms / 60000));
+  return `${mins} min`;
 }
 
 function escapeHtml(str){
