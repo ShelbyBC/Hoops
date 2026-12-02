@@ -63,6 +63,8 @@
   }
   .reset-btn{background:none; border:1px solid var(--line); color:var(--muted); font-size:11px; letter-spacing:0.05em; text-transform:uppercase; padding:7px 10px; border-radius:7px; cursor:pointer;}
   .reset-btn:active{background:var(--panel-2);}
+  /* make sure nothing else in the stylesheet can un-hide an element marked hidden */
+  [hidden]{display:none !important;}
   #reloadBtn{font-size:18px; line-height:1; padding:6px 11px;}
 
   /* court */
@@ -437,7 +439,7 @@ function uid(){
 // Bump this by hand any time you save a new version of this file. Shown as a
 // small, low-contrast tag next to the title \u2014 visible if you know to look
 // for it, but not meant to be a prominent UI element.
-const VERSION = "v1.4";
+const VERSION = "v1.4.1";
 
 // ---- admin lock ----
 // Only people who know this PIN can pick winners, advance games, or undo.
@@ -1153,6 +1155,7 @@ function playerName(s, id){
 }
 
 function render(s){
+  updateAdminBtn(); // keeps admin-only buttons (Mix Teams, New Night) hidden unless unlocked
   const subLine1 = document.getElementById('subheadLine1');
   const subLine2 = document.getElementById('subheadLine2');
   const signedUp = Object.keys(s.players).length;
