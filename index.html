@@ -40,6 +40,13 @@
   /* header */
   .head{display:flex; align-items:center; justify-content:space-between; padding:6px 2px 14px;}
   .head .brand{display:flex; align-items:center; gap:10px;}
+  .head-actions{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;}
+  /* on phones the six header buttons drop below the title so the logo and
+     "Court Queue" stay together on one line */
+  @media (max-width:520px){
+    .head{flex-wrap:wrap; row-gap:8px;}
+    .head-actions{flex:1 1 100%; justify-content:flex-start;}
+  }
   .brand-logo{width:1.3em; height:1.3em; object-fit:contain; vertical-align:-0.28em; margin-right:3px;}
   .head h1{font-size:26px; margin:0; letter-spacing:0.03em; text-transform:uppercase; line-height:1;}
   .version-tag{
@@ -106,15 +113,16 @@
   .roster li .edit-btn{order:4;}
   .roster li .toggle-btn{order:5;}
   .roster li.empty{color:var(--muted); font-style:italic; background:transparent; border:1px dashed var(--line); display:block;}
-  .roster li.pending-out{opacity:0.55;}
+  /* marked "out after this game": row loses its green glow and the name greys
+     out, but the player stays in their seat until the game actually advances */
+  .roster li.pending-out{
+    border-color:var(--line); background-image:none; animation:none;
+    background-color:rgba(255,255,255,0.03);
+  }
   .roster li.pending-out .rname{color:var(--muted); text-decoration:line-through;}
-  .pending-btn{
-    background:none; border:1px solid var(--line); color:var(--muted); font-size:11px; line-height:1;
-    padding:2px 5px; border-radius:6px; cursor:pointer; flex-shrink:0; margin-right:3px;
-  }
-  .pending-btn.marked{
-    border-color:var(--gold); color:var(--gold); background:rgba(232,179,76,0.15);
-  }
+  .roster li.pending-out .swap-btn,
+  .roster li.pending-out .edit-btn{opacity:0.5;}
+  .roster li .roster-row-sub .toggle-btn{padding:0 4px 0 0; vertical-align:middle;}
   .edit-btn{
     background:none; border:1px solid var(--line); color:var(--muted); font-size:13px;
     padding:2px 6px; border-radius:6px; cursor:pointer; flex-shrink:0; line-height:1;
@@ -250,6 +258,18 @@
   .next-row .btn.next{flex:3;}
   .admin-on{color:var(--gold) !important; border-color:var(--gold) !important;}
 
+  /* game format switch: "2 games & sit" vs "winners stay" */
+  .mode-row{display:flex; align-items:center; gap:8px; margin-top:12px;}
+  .mode-label{font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; flex-shrink:0;}
+  .mode-switch{display:flex; flex:1; border:1px solid var(--line); border-radius:8px; overflow:hidden;}
+  .mode-opt{
+    flex:1; background:none; border:none; color:var(--muted); font-family:'Teko',sans-serif;
+    font-size:14px; letter-spacing:0.03em; text-transform:uppercase; padding:4px 4px; cursor:pointer;
+    white-space:nowrap;
+  }
+  .mode-opt + .mode-opt{border-left:1px solid var(--line);}
+  .mode-opt.active{background:rgba(232,179,76,0.15); color:var(--gold); cursor:default;}
+
   .hist-list{max-height:none;}
   .hist-list li{flex-direction:column; align-items:stretch; gap:4px;}
   .hist-top{display:flex; justify-content:space-between; font-size:11px; color:var(--muted); letter-spacing:0.03em;}
@@ -302,6 +322,16 @@
   body.tv-mode .next-row,
   body.tv-mode [data-action="next"],
   body.tv-mode [data-action="undo"]{display:none;}
+  /* Mix Teams is an admin control, so it stays off the TV too. The winner
+     buttons that appear after every game in winners-stay mode are hidden on
+     the TV as well; the format switch collapses to a read-only label showing
+     the active format. */
+  body.tv-mode #mixBtn,
+  body.tv-mode .tv-hide{display:none;}
+  body.tv-mode .mode-switch{border:none; flex:0 1 auto;}
+  body.tv-mode .mode-opt + .mode-opt{border-left:none;}
+  body.tv-mode .mode-opt:not(.active){display:none;}
+  body.tv-mode .mode-opt{pointer-events:none; font-size:17px; background:none;}
 
   body.tv-mode .head h1{font-size:38px;}
   body.tv-mode .version-tag{font-size:12px;}
@@ -331,11 +361,12 @@
         </div>
       </div>
     </div>
-    <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+    <div class="head-actions">
       <button class="reset-btn" id="reloadBtn" title="Reload the page">&#8635;</button>
       <button class="reset-btn" id="adminBtn">&#128274; Admin</button>
       <button class="reset-btn" id="tvModeBtn">TV Mode</button>
       <button class="reset-btn" id="fullscreenBtn">Fullscreen</button>
+      <button class="reset-btn" id="mixBtn" title="Re-randomize everyone available into two new teams">Mix Teams</button>
       <button class="reset-btn" id="resetBtn">New Night</button>
     </div>
   </div>
@@ -390,6 +421,7 @@ function defaultState(){
     },
     gameNumber: 0,        // 0 = no game started yet
     needsWinner: false,   // true only while game 1's result is pending
+    winnersStay: false,   // false = everyone plays 2 games then sits; true = pick a winner every game, winners stay on
     gameLog: [],           // finalized games: {gameNumber, teamA:[names], teamB:[names], winner, ts}
     undoStack: [],          // snapshots to revert to if "Back a game" is used
     gameStartedAt: null,          // timestamp the current game's teams became full 5v5
@@ -405,7 +437,7 @@ function uid(){
 // Bump this by hand any time you save a new version of this file. Shown as a
 // small, low-contrast tag next to the title \u2014 visible if you know to look
 // for it, but not meant to be a prominent UI element.
-const VERSION = "v1.3";
+const VERSION = "v1.4";
 
 // ---- admin lock ----
 // Only people who know this PIN can pick winners, advance games, or undo.
@@ -430,6 +462,29 @@ function requestUnlock(){
 function ensureUnlocked(){
   if(isUnlocked()) return true;
   return requestUnlock();
+}
+
+// Remembers which names were added from THIS device, so a player can tick
+// themselves out after the current game (the on-court checkbox) without the
+// admin PIN. Anyone else's name still needs the PIN. Stored only in this
+// browser, so it works on the phone that tapped Join.
+const MY_PLAYERS_KEY = 'sbc-my-players';
+function getMyPlayerIds(){
+  try{
+    const raw = localStorage.getItem(MY_PLAYERS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  }catch(e){ return []; }
+}
+function rememberMyPlayer(id){
+  try{
+    const ids = getMyPlayerIds().filter(x => x !== id);
+    ids.push(id);
+    localStorage.setItem(MY_PLAYERS_KEY, JSON.stringify(ids.slice(-60)));
+  }catch(e){ /* storage blocked: self-serve just won't work, the PIN still does */ }
+}
+function isMyPlayer(id){
+  return getMyPlayerIds().includes(id);
 }
 function updateAdminBtn(){
   const btn = document.getElementById('adminBtn');
@@ -604,6 +659,7 @@ function normalizeState(val){
     },
     gameNumber: val.gameNumber || 0,
     needsWinner: !!val.needsWinner,
+    winnersStay: !!val.winnersStay,
     gameLog: val.gameLog || [],
     undoStack: val.undoStack || [],
     gameStartedAt: val.gameStartedAt || null,
@@ -1015,7 +1071,9 @@ function recordWinner(s, winnerKey){
     if(s.players[id]) s.players[id].totalGames += 1;
   });
 
-  winSlot.stint = 1;
+  // games played in the current stint: 1 after game 1, and keeps climbing
+  // while a team keeps winning in winners-stay mode
+  winSlot.stint = (winSlot.stint || 0) + 1;
   // loser heads to the back of the queue, done for this stint
   loseSlot.ids.forEach(id=> s.queue.push(id));
   loseSlot.ids = [];
@@ -1049,6 +1107,38 @@ function nextGame(s){
   s.gameNumber += 1;
   applyPendingUnavailable(s);
   tryFillSlots(s);
+}
+
+// everyone who could be drafted by "Mix Teams": the players on court plus the
+// bench, minus anyone struck out (absent) or ticked out after this game
+function mixPool(s){
+  return [...s.slots.A.ids, ...s.slots.B.ids, ...s.queue].filter(id => {
+    const p = s.players[id];
+    return p && !p.absent && !p.pendingUnavailable;
+  });
+}
+
+// Re-randomizes everyone available: shuffles the whole pool, the first 10
+// become two fresh teams of 5 and the rest go to the bench in random order.
+// Anyone struck out or ticked out stays on the bench as unavailable, at the
+// front, so they keep their spot in line when they come back. The game number
+// does NOT advance (it is a re-draw, not a finished game) and nothing is
+// logged; "Back a game" undoes it. Returns false if fewer than 10 are available.
+function mixTeams(s){
+  if(s.gameNumber === 0) return false;
+  const pool = mixPool(s);
+  if(pool.length < 10) return false;
+  pushUndoSnapshot(s);
+  applyPendingUnavailable(s);
+  const unavailable = s.queue.filter(id => s.players[id] && s.players[id].absent);
+  const shuffled = shuffle(pool);
+  s.slots.A = { ids: shuffled.slice(0,5), stint: 0 };
+  s.slots.B = { ids: shuffled.slice(5,10), stint: 0 };
+  s.queue = [...unavailable, ...shuffled.slice(10)];
+  // new teams, so the game clock starts over
+  s.gameStartedAt = Date.now();
+  s.gameStartedForGameNumber = s.gameNumber;
+  return true;
 }
 
 // ---- rendering ----
@@ -1089,7 +1179,7 @@ function render(s){
         <button class="swap-btn ${swapSelectionId===id?'selected':''}" data-swap="${id}" title="Select to swap">\u2194</button>
         <span class="rname">${escapeHtml(playerName(s,id))}</span>
         <span class="roster-row-sub">
-          <button class="pending-btn ${isPending?'marked':''}" data-pending="${id}" title="${isPending?'Cancel \u2014 keep playing next game':'Mark leaving after this game'}">\u2193</button>
+          <button class="toggle-btn ${isPending?'unavail':'avail'}" data-pending="${id}" title="${isPending?'Out after this game - tap to stay in':'Tap to mark out after this game'}">${isPending?'\u2610':'\u2611'}</button>
           ${gms} gms
         </span>
         <button class="edit-btn" data-edit="${id}" title="Edit name">\u270E</button>
@@ -1114,10 +1204,14 @@ function render(s){
     if(hasUndo){
       actionHtml += `<button class="btn back" data-action="undo">\u21A9 Back a game</button>`;
     }
-  } else if(s.needsWinner){
+  } else if(s.needsWinner || s.winnersStay){
+    // game 1 always needs a winner; in winners-stay mode every game does.
+    // After game 1 the winner buttons are hidden on the TV (tv-hide).
+    const hideOnTv = s.needsWinner ? '' : ' tv-hide';
+    const winPrompt = s.winnersStay ? `Game ${s.gameNumber} \u2014 who won? Winners stay on.` : `Game ${s.gameNumber} \u2014 who won?`;
     actionHtml = `
-      <div class="waiting-msg" style="margin-bottom:8px;">Game 1 \u2014 who won?</div>
-      <div class="win-row">
+      <div class="waiting-msg${hideOnTv}" style="margin-bottom:8px;">${winPrompt}</div>
+      <div class="win-row${hideOnTv}">
         <button class="btn win-a" data-action="win-a">Team A won</button>
         <button class="btn win-b" data-action="win-b">Team B won</button>
       </div>`;
@@ -1128,15 +1222,20 @@ function render(s){
     // combined row: back button gets 25%, next-game button gets the remaining 75%
     actionHtml = `<div class="next-row">
       <button class="btn back-inline" data-action="undo" title="Back a game">\u21A9</button>
-      <button class="btn next" data-action="next">Game finished \u2192 next game</button>
+      <button class="btn next" data-action="next">Game finished (2 &amp; sit)</button>
     </div>`;
   } else {
-    actionHtml = `<button class="btn next" data-action="next">Game finished \u2192 next game</button>`;
+    actionHtml = `<button class="btn next" data-action="next">Game finished (2 &amp; sit)</button>`;
   }
 
+  const ordinal = (n) => {
+    const suf = ['th','st','nd','rd'];
+    const v = n % 100;
+    return n + (suf[(v-20)%10] || suf[v] || suf[0]);
+  };
   const stintLabel = (slot) => {
     if(slot.ids.length===0) return '';
-    return slot.stint===0 ? 'Playing 1st game' : 'Playing 2nd game';
+    return `Playing ${ordinal((slot.stint || 0) + 1)} game`;
   };
 
   const isNewGame = s.gameNumber > 0 && s.gameNumber !== lastRenderedGameNumber;
@@ -1160,6 +1259,13 @@ function render(s){
         <ul class="roster">${rosterHtml(s.slots.B)}</ul>
       </div>
     </div>
+    <div class="mode-row">
+      <span class="mode-label">Format</span>
+      <div class="mode-switch">
+        <button class="mode-opt ${s.winnersStay?'':'active'}" data-mode="twoGames">2 Games &amp; Sit</button>
+        <button class="mode-opt ${s.winnersStay?'active':''}" data-mode="winnersStay">Winners Stay</button>
+      </div>
+    </div>
     <div class="action">${actionHtml}</div>
   `;
 
@@ -1180,6 +1286,9 @@ function render(s){
   });
   wrap.querySelectorAll('[data-pending]').forEach(btn=>{
     btn.addEventListener('click', ()=> handlePendingUnavailable(btn.getAttribute('data-pending')));
+  });
+  wrap.querySelectorAll('[data-mode]').forEach(btn=>{
+    btn.addEventListener('click', ()=> handleSetFormat(btn.getAttribute('data-mode')));
   });
 
   // bench
@@ -1366,13 +1475,14 @@ async function handleToggleAvailability(id){
   }
 }
 
-// down-arrow shown only on the 10 players currently on court: marks them as
-// leaving after this game finishes, without pulling them off court or
-// backfilling their seat right now. Tapping it again cancels the mark. The
-// actual move to the bench happens later, when the game advances \u2014 see
-// applyPendingUnavailable().
+// checkbox shown on the 10 players currently on court: unticking it marks
+// that player "out after this game" without pulling them off court or
+// backfilling their seat right now (their name just greys out). Ticking it
+// again cancels. The actual move to the bench happens later, when the game
+// advances - see applyPendingUnavailable(). A player can do this for their own
+// name from the phone they joined on; anyone else's needs the admin PIN.
 async function handlePendingUnavailable(id){
-  if(!ensureUnlocked()) return;
+  if(!isMyPlayer(id) && !ensureUnlocked()) return;
   try{
     state = await loadState();
     const player = state.players[id];
@@ -1380,7 +1490,50 @@ async function handlePendingUnavailable(id){
     const willBePending = !player.pendingUnavailable;
     togglePendingUnavailable(state, id);
     await saveState(state);
-    showToast(willBePending ? `${player.name} marked leaving after this game` : `${player.name} will keep playing`);
+    showToast(willBePending ? `${player.name} is out after this game` : `${player.name} is staying in`);
+    render(state);
+  }catch(e){
+    reportSyncError(e);
+  }
+}
+
+// switches between "2 games & sit" and "winners stay" for the whole night
+// (shared across every phone and the TV). Admin only.
+async function handleSetFormat(mode){
+  const want = (mode === 'winnersStay');
+  if(state && !!state.winnersStay === want) return; // already on that format
+  if(!ensureUnlocked()) return;
+  try{
+    state = await loadState();
+    state.winnersStay = want;
+    await saveState(state);
+    showToast(want ? 'Winners stay: pick a winner after every game' : 'Back to 2 games and sit');
+    render(state);
+  }catch(e){
+    reportSyncError(e);
+  }
+}
+
+// "Mix Teams" button: re-randomize everyone available into two new teams.
+async function handleMix(){
+  if(!ensureUnlocked()) return;
+  try{
+    state = await loadState();
+    if(state.gameNumber === 0){
+      showToast('Start the first game before mixing teams');
+      return;
+    }
+    const poolSize = mixPool(state).length;
+    if(poolSize < 10){
+      alert(`Need at least 10 available players to mix teams (only ${poolSize} available right now).`);
+      return;
+    }
+    const confirmed = confirm(`Mix up the teams?\n\nAll ${poolSize} available players are re-randomized: 10 form two new teams of 5 for Game ${state.gameNumber}, and the rest go to the bench in random order. Anyone marked out stays on the bench as unavailable.\n\n"Back a game" will undo it.`);
+    if(!confirmed) return;
+    swapSelectionId = null;
+    mixTeams(state);
+    await saveState(state);
+    showToast('Teams mixed');
     render(state);
   }catch(e){
     reportSyncError(e);
@@ -1504,8 +1657,9 @@ async function handleJoin(){
       }
     }
 
-    addPlayer(state, name);
+    const newId = addPlayer(state, name);
     await saveState(state);
+    rememberMyPlayer(newId);
     input.value = '';
     showToast(`${name} joined the queue`);
     render(state);
@@ -1539,6 +1693,7 @@ document.getElementById('tvModeBtn').addEventListener('click', ()=>{
   localStorage.setItem(TV_MODE_KEY, isTvMode() ? 'no' : 'yes');
   applyTvMode();
 });
+document.getElementById('mixBtn').addEventListener('click', handleMix);
 document.getElementById('reloadBtn').addEventListener('click', ()=>{
   location.reload();
 });
