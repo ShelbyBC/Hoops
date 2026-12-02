@@ -487,6 +487,12 @@ function isMyPlayer(id){
   return getMyPlayerIds().includes(id);
 }
 function updateAdminBtn(){
+  // Mix Teams and New Night are admin-only controls, so they are only shown
+  // while this device is unlocked (their handlers still check the PIN too)
+  ['mixBtn','resetBtn'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.hidden = !isUnlocked();
+  });
   const btn = document.getElementById('adminBtn');
   if(!btn) return;
   if(isUnlocked()){
